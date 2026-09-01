@@ -72,7 +72,7 @@ Before running the project locally, make sure you have:
 ### 1) Clone the repository
 
 ```bash
-git clone https://github.com/cb-786/Neuris.git
+git clone https://github.com/aguptashyam/NEURIS.git
 cd Neuris
 ```
 
