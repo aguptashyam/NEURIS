@@ -15,8 +15,8 @@ class Settings(BaseSettings):
 
     # ── Gemini LLM ────────────────────────────────────────────────────────────
     GEMINI_API_KEY: str = ""
-    LLM_MODEL: str = "gemini-2.5-flash"
-    EMBEDDING_MODEL: str = "text-embedding-004"
+    LLM_MODEL: str = "gemini-3.5-flash"
+    EMBEDDING_MODEL: str = "gemini-embedding-001"
 
     # ── Google Cloud STT ──────────────────────────────────────────────────────
     GCP_PROJECT_ID: str = ""

@@ -8,24 +8,31 @@ logger = logging.getLogger(__name__)
 
 class LLMService:
     def __init__(self):
-        # We use Vertex AI to consume GCP credits instead of standard GEMINI_API_KEY.
-        # It automatically picks up the GOOGLE_APPLICATION_CREDENTIALS service account.
-        try:
-            self._client = genai.Client(
-                vertexai=True, 
-                project=settings.GCP_PROJECT_ID, 
-                location="us-central1"
-            )
-        except Exception as e:
-            logger.warning(f"Could not initialize Vertex AI client: {e}")
-            self._client = None
+        self._client = None
+        if getattr(settings, "GEMINI_API_KEY", None) and settings.GEMINI_API_KEY.strip():
+            try:
+                self._client = genai.Client(api_key=settings.GEMINI_API_KEY.strip())
+                logger.info("LLMService initialized with Gemini API Key (Google AI Studio)")
+            except Exception as e:
+                logger.warning(f"Could not initialize Gemini API Studio client: {e}")
+
+        if not self._client and settings.GCP_PROJECT_ID:
+            try:
+                self._client = genai.Client(
+                    vertexai=True, 
+                    project=settings.GCP_PROJECT_ID, 
+                    location="us-central1"
+                )
+                logger.info(f"LLMService initialized with Vertex AI | project={settings.GCP_PROJECT_ID}")
+            except Exception as e:
+                logger.warning(f"Could not initialize Vertex AI client: {e}")
             
         self._model = settings.LLM_MODEL
-        logger.info(f"LLMService ready | model={self._model} (Vertex AI)")
+        logger.info(f"LLMService ready | model={self._model}")
 
     async def complete(self, prompt: str, system: str | None = None, json_mode: bool = False) -> str:
         if not self._client:
-            raise ValueError("Vertex AI client is not configured. Check your GCP service account.")
+            raise ValueError("LLM client is not configured. Provide GEMINI_API_KEY or configure GCP Vertex AI.")
             
         logger.debug(f"LLM ▶ model={self._model} prompt={prompt[:120]}...")
         
@@ -35,7 +42,7 @@ class LLMService:
             system_instruction=system if system else None
         )
         
-        models_to_try = [self._model, "gemini-2.5-flash", "gemini-2.5-pro"]
+        models_to_try = [self._model, "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
         seen = set()
         models_to_try = [m for m in models_to_try if not (m in seen or seen.add(m))]
         
@@ -56,15 +63,26 @@ class LLMService:
 
     async def generate_embedding(self, text: str) -> list[float]:
         if not self._client:
-            raise ValueError("Vertex AI client is not configured. Check your GCP service account.")
+            raise ValueError("LLM client is not configured. Provide GEMINI_API_KEY or configure GCP Vertex AI.")
             
         logger.debug(f"LLM Embed ▶ text={text[:50]}...")
-        response = await self._client.aio.models.embed_content(
-            model=settings.EMBEDDING_MODEL,
-            contents=text,
-            config=types.EmbedContentConfig(output_dimensionality=768)
-        )
-        return response.embeddings[0].values
+        models_to_try = [settings.EMBEDDING_MODEL, "gemini-embedding-001", "gemini-embedding-2"]
+        seen = set()
+        models_to_try = [m for m in models_to_try if not (m in seen or seen.add(m))]
+
+        last_error = None
+        for model_name in models_to_try:
+            try:
+                response = await self._client.aio.models.embed_content(
+                    model=model_name,
+                    contents=text,
+                    config=types.EmbedContentConfig(output_dimensionality=768)
+                )
+                return response.embeddings[0].values
+            except Exception as e:
+                logger.warning(f"Embedding model {model_name} failed: {e}. Trying fallback...")
+                last_error = e
+        raise last_error
         
     async def synthesize_graphrag_context(self, query: str, graph_context: list[dict]) -> dict:
         context_str = json.dumps(graph_context, indent=2)
