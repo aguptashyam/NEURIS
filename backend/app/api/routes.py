@@ -48,9 +48,17 @@ async def ingest_audio(
     
     try:
         # 1. Pipeline: Process Audio (STT + Diarization)
-        transcribed_msg = await audio_pipeline.process_audio(audio_bytes, language)
+        transcribed_msg = await audio_pipeline.process_audio(
+            audio_bytes, language, mime_type=audio.content_type
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+    if not transcribed_msg.full_text or not transcribed_msg.full_text.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="No speech detected in the recording. Please speak clearly and try again.",
+        )
         
     # Process downstream
     response = await _process_downstream(transcribed_msg, background_tasks, start_time, stt_duration=time.time()-start_time)

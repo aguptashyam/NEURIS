@@ -1,6 +1,6 @@
 import logging
 import time
-from typing import List
+from typing import List, Optional
 
 from app.models.conversation_models import TranscribedMessage, DiarizedSegment, DiarizedWord
 from app.services.stt_service import stt_service
@@ -26,15 +26,29 @@ class AudioPipeline:
             source="text",
         )
 
-    async def process_audio(self, audio_bytes: bytes, language: str = "en-US") -> TranscribedMessage:
-        """Audio mode — calls Google STT, then groups words into speaker segments."""
-        logger.info(f"Processing audio payload ({len(audio_bytes)} bytes)")
+    async def process_audio(
+        self,
+        audio_bytes: bytes,
+        language: str = "en-US",
+        mime_type: Optional[str] = None,
+    ) -> TranscribedMessage:
+        """Audio mode — calls STT service, then groups words into speaker segments."""
+        logger.info(f"Processing audio payload ({len(audio_bytes)} bytes, mime_type={mime_type})")
         
         # 1. Call STT service
-        raw_result = await stt_service.transcribe(audio_bytes, language)
+        raw_result = await stt_service.transcribe(audio_bytes, language, mime_type=mime_type)
 
         # 2. Group words by speaker tag into contiguous segments
         segments = self._group_by_speaker(raw_result.words)
+        if not segments and raw_result.full_transcript:
+            segments = [
+                DiarizedSegment(
+                    speaker="Speaker 1",
+                    text=raw_result.full_transcript,
+                    start_time=0.0,
+                    end_time=0.0,
+                )
+            ]
 
         # 3. Build the unified message
         return TranscribedMessage(
